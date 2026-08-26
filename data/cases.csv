@@ -1,0 +1,338 @@
+"case_id","symptom","topology_note","concept_tag","severity","show_outputs","expected_fault","osi_layer"
+"NET-001","PC1 cannot reach Server1 in VLAN 30.","R1 router-on-a-stick with sub-interfaces for VLAN 10/20/30; SW1 access ports for PC1 (VLAN10) and Server1 (VLAN30).","subinterface_admin_down","High","R1# show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+GigabitEthernet0/0     unassigned      YES NVRAM  up                    up
+GigabitEthernet0/0.10  192.168.10.1    YES manual up                    up
+GigabitEthernet0/0.20  192.168.20.1    YES manual up                    up
+GigabitEthernet0/0.30  192.168.30.1    YES manual administratively down down
+
+R1# show running-config interface GigabitEthernet0/0.30
+interface GigabitEthernet0/0.30
+ encapsulation dot1Q 30
+ ip address 192.168.30.1 255.255.255.0
+ shutdown","Sub-interface GigabitEthernet0/0.30 is administratively shut down, blocking inter-VLAN routing for VLAN 30.","Layer 3 (Network)"
+"NET-002","Devices in VLAN 20 on SW2 cannot communicate with VLAN 20 devices on SW1 across the trunk.","SW1 and SW2 connected via Gi0/1 trunk link carrying VLAN 10/20/30.","trunk_encapsulation_native_vlan_mismatch","Medium","SW1# show interfaces trunk
+Port        Mode             Encapsulation  Status        Native vlan
+Gi0/1       on               802.1q         trunking      1
+
+SW2# show interfaces trunk
+Port        Mode             Encapsulation  Status        Native vlan
+Gi0/1       on               802.1q         trunking      99
+
+SW1# show interfaces Gi0/1 switchport
+Name: Gi0/1
+Switchport: Enabled
+Administrative Mode: trunk
+Operational Mode: trunk
+Trunking Native Mode VLAN: 1 (default)
+%CDP-4-NATIVE_VLAN_MISMATCH: Native VLAN mismatch discovered on GigabitEthernet0/1 (1), with SW2 GigabitEthernet0/1 (99).","Native VLAN mismatch between SW1 (VLAN 1) and SW2 (VLAN 99) on the trunk link causes VLAN tagging errors and dropped frames.","Layer 2 (Data Link)"
+"NET-003","PC3 connected to SW1 Fa0/5 cannot obtain an IP address or reach other VLAN 10 hosts.","SW1 access layer switch; PC3 expected in VLAN 10 (Sales).","wrong_access_vlan_assignment","Medium","SW1# show interfaces Fa0/5 switchport
+Name: Fa0/5
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: static access
+Access Mode VLAN: 99 (VLAN0099)
+Voice VLAN: none
+
+SW1# show vlan brief
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active
+10   Sales                            active    Fa0/1, Fa0/2
+20   Engineering                      active    Fa0/3, Fa0/4
+99   Unused                           active    Fa0/5","Port Fa0/5 is statically assigned to VLAN 99 instead of the intended VLAN 10 (Sales), isolating PC3 from its subnet.","Layer 2 (Data Link)"
+"NET-004","VLAN 30 traffic is not passing between SW1 and SW2 even though the trunk is up.","Trunk link Gi0/1 between SW1 and SW2 carrying VLANs 10, 20, 30.","trunk_allowed_vlan_pruned","Medium","SW1# show interfaces trunk
+Port        Mode             Encapsulation  Status        Native vlan
+Gi0/1       on               802.1q         trunking      1
+
+Port        Vlans allowed on trunk
+Gi0/1       10,20
+
+Port        Vlans allowed and active in management domain
+Gi0/1       10,20","VLAN 30 has been pruned from the allowed VLAN list on the Gi0/1 trunk ('switchport trunk allowed vlan 10,20'), blocking VLAN 30 traffic.","Layer 2 (Data Link)"
+"NET-005","VLAN 40 configured on SW1 does not appear on SW2 or SW3, and hosts in VLAN 40 cannot be created downstream.","SW1 (VTP server), SW2/SW3 (VTP clients) in domain CORP.","vtp_domain_revision_mismatch","Low","SW1# show vtp status
+VTP Version capable             : 1 to 3
+VTP version running             : 2
+VTP Domain Name                 : CORP
+VTP Pruning Mode                : Disabled
+VTP Traps Generation            : Disabled
+Device ID                       : 0011.2233.4455
+Configuration last modified by 0.0.0.0 at 8-23-26 09:14:02
+Local updater ID is 0.0.0.0
+
+SW2# show vtp status
+VTP Domain Name                 : corp
+VTP Operating Mode              : Client
+Configuration Revision          : 0","VTP domain name mismatch ('CORP' vs 'corp', case-sensitive) prevents SW2 from accepting VLAN database updates from the VTP server.","Layer 2 (Data Link)"
+"NET-006","Hosts in VLAN 20 cannot reach their default gateway on R1.","R1 router-on-a-stick sub-interfaces mapped to VLAN 10/20/30 via dot1Q encapsulation.","subinterface_encapsulation_vlan_mismatch","High","R1# show running-config interface GigabitEthernet0/0.20
+interface GigabitEthernet0/0.20
+ encapsulation dot1Q 21
+ ip address 192.168.20.1 255.255.255.0
+
+R1# show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+GigabitEthernet0/0.20  192.168.20.1    YES manual up                    up
+
+SW1# show interfaces trunk
+Port        Vlans allowed on trunk
+Gi0/1       10,20,30","Sub-interface Gi0/0.20 is tagged with 'encapsulation dot1Q 21' instead of VLAN 20, so tagged frames from VLAN 20 are never accepted by the sub-interface.","Layer 2 / Layer 3"
+"NET-007","PC4 in VLAN 10 has full connectivity but PC5 in VLAN 20 and PC6 in VLAN 30 have no connectivity at all.","R1 router-on-a-stick; physical trunk interface Gi0/0 toward SW1.","physical_trunk_interface_down","High","R1# show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+GigabitEthernet0/0     unassigned      YES NVRAM  administratively down down
+GigabitEthernet0/0.10  192.168.10.1    YES manual up                    down
+GigabitEthernet0/0.20  192.168.20.1    YES manual up                    down
+GigabitEthernet0/0.30  192.168.30.1    YES manual up                    down","The physical parent interface GigabitEthernet0/0 is administratively shut down, taking every dependent sub-interface's line protocol down with it.","Layer 1 / Layer 3"
+"NET-008","Sub-interface for VLAN 30 exists but router-on-a-stick routing for VLAN 30 fails entirely.","R1 router-on-a-stick with sub-interfaces for VLAN 10/20/30.","subinterface_missing_ip_address","High","R1# show running-config interface GigabitEthernet0/0.30
+interface GigabitEthernet0/0.30
+ encapsulation dot1Q 30
+ no ip address
+
+R1# show ip route connected
+C    192.168.10.0/24 is directly connected, GigabitEthernet0/0.10
+C    192.168.20.0/24 is directly connected, GigabitEthernet0/0.20","Sub-interface Gi0/0.30 has no IP address configured, so VLAN 30's subnet never appears in the routing table.","Layer 3 (Network)"
+"NET-009","PC7 (192.168.10.50/25) cannot reach the default gateway or any other host on the same VLAN.","SW1 access VLAN 10; gateway R1 sub-interface Gi0/0.10 configured with /24.","subnet_mask_mismatch","Medium","PC7> show ip
+IP Address......................: 192.168.10.50
+Subnet Mask......................: 255.255.255.128
+Default Gateway..................: 192.168.10.1
+
+R1# show running-config interface GigabitEthernet0/0.10
+interface GigabitEthernet0/0.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+
+PC7> ping 192.168.10.1
+Request timed out.
+Request timed out.","PC7 is configured with a /25 subnet mask while the router sub-interface and rest of VLAN 10 use /24, placing PC7 in a different logical subnet than its gateway.","Layer 3 (Network)"
+"NET-010","Two hosts on VLAN 10 intermittently lose connectivity and the switch reports IP conflict errors.","SW1 access VLAN 10 with DHCP handled by R1; PC8 has a static IP overlapping a DHCP-assigned address.","duplicate_ip_address","Medium","SW1# show mac address-table | include 192.168.10.20
+%SW_MATM-4-MACFLAP_NOTIF: Host 00aa.bb00.1000 in vlan 10 is flapping between port Fa0/2 and port Fa0/4
+
+PC8> ipconfig
+IP Address......................: 192.168.10.20 (static)
+
+PC9> ipconfig
+IP Address......................: 192.168.10.20 (DHCP assigned)
+
+R1# show ip dhcp binding
+IP address       Client-ID/Hardware address    Lease expiration        Type
+192.168.10.20    0100.aabb.0020.00              Aug 24 2026 09:14 AM    Automatic","PC8 is statically configured with 192.168.10.20, which duplicates an address (192.168.10.20) already leased by the DHCP pool to PC9, causing MAC flapping and intermittent loss of connectivity for both hosts.","Layer 3 (Network)"
+"NET-011","PC10 can reach devices on its own subnet but nothing beyond the local VLAN.","PC10 in VLAN 20, gateway R1 Gi0/0.20 = 192.168.20.1.","wrong_default_gateway","Medium","PC10> ipconfig
+IP Address......................: 192.168.20.55
+Subnet Mask......................: 255.255.255.0
+Default Gateway..................: 192.168.20.254
+
+R1# show ip interface brief
+Interface              IP-Address      OK? Method Status   Protocol
+GigabitEthernet0/0.20  192.168.20.1    YES manual up       up
+
+PC10> tracert 192.168.30.10
+Trace to 192.168.30.10 failed. Reason: Destination host unreachable.","PC10's configured default gateway (192.168.20.254) does not match the router sub-interface's actual address (192.168.20.1), so off-subnet traffic has no valid next hop.","Layer 3 (Network)"
+"NET-012","New devices in VLAN 10 are failing to receive an IP address via DHCP even though the DHCP pool is configured on R1.","R1 acting as DHCP server for VLAN 10 (192.168.10.0/24).","dhcp_pool_exhausted","Medium","R1# show ip dhcp pool VLAN10
+Pool VLAN10:
+ Utilization mark (high/low)    : 100 / 0
+ Subnet size (first/last)       : 0 / 0
+ Total addresses                : 254
+ Leased addresses               : 254
+ Pending event                  : none
+
+R1# show ip dhcp conflict
+IP address       Detection method    Detection time          VLAN/VRF
+(none)
+
+R1# show ip dhcp binding | include Aug
+... (254 entries) ...","The DHCP pool for VLAN10 has zero remaining addresses (254 leased of 254 total), so new clients cannot be assigned an IP address.","Layer 7 (Application) / Layer 3"
+"NET-013","Only some hosts in VLAN 10 receive a DHCP address; hosts at .1 through .10 never get one and manually work if statically set.","R1 DHCP pool VLAN10 covering 192.168.10.0/24 with an excluded-address range.","dhcp_excluded_range_misconfigured","Low","R1# show running-config | section dhcp
+ip dhcp excluded-address 192.168.10.1 192.168.10.50
+!
+ip dhcp pool VLAN10
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+ dns-server 8.8.8.8","The excluded-address range (192.168.10.1 - 192.168.10.50) is far larger than intended, needlessly reserving 50 addresses and starving early clients that expect low-numbered addresses from static reservations or documentation.","Layer 7 (Application)"
+"NET-014","Hosts obtain a valid IP address via DHCP but cannot resolve any hostnames or browse by name.","R1 DHCP pool VLAN20 with dns-server option pointing to an internal DNS host.","dns_server_unreachable","Medium","PC11> ipconfig /all
+IP Address......................: 192.168.20.44
+DNS Servers......................: 192.168.99.5
+
+PC11> ping 192.168.99.5
+Request timed out.
+Request timed out.
+
+R1# show running-config | section dhcp pool VLAN20
+ip dhcp pool VLAN20
+ network 192.168.20.0 255.255.255.0
+ default-router 192.168.20.1
+ dns-server 192.168.99.5","The DHCP pool advertises a DNS server address (192.168.99.5) that does not exist on any configured subnet and is unreachable, so name resolution fails for all clients in VLAN20.","Layer 7 (Application)"
+"NET-015","Hosts on VLAN 30, a subnet remote from the DHCP server, never receive a DHCP-assigned IP address.","R1 acts as centralized DHCP server; VLAN 30 SVI resides on a separate multilayer switch, SW-Core.","missing_ip_helper_address","Medium","SW-Core# show running-config interface Vlan30
+interface Vlan30
+ ip address 192.168.30.1 255.255.255.0
+
+SW-Core# show ip dhcp snooping
+DHCP snooping is enabled
+Switch DHCP snooping is disabled on the following VLANs: 30
+
+PC12> ipconfig
+IP Address......................: 0.0.0.0
+Autoconfiguration IP Address....: 169.254.32.10","The Vlan30 SVI on SW-Core has no 'ip helper-address' pointing to the centralized DHCP server, so DHCP broadcast requests from VLAN 30 clients are never relayed and clients self-assign APIPA addresses.","Layer 3 (Network)"
+"NET-016","R1 and R2 are directly connected but their OSPF neighbor adjacency never forms past the INIT/EXSTART state.","R1 and R2 in a single-area OSPF design over a shared /30 link.","ospf_area_mismatch","High","R1# show ip ospf interface GigabitEthernet0/1
+GigabitEthernet0/1 is up, line protocol is up
+  Internet Address 10.0.0.1/30, Area 0
+
+R2# show ip ospf interface GigabitEthernet0/1
+GigabitEthernet0/1 is up, line protocol is up
+  Internet Address 10.0.0.2/30, Area 1
+
+R1# show ip ospf neighbor
+(no output)
+
+%OSPF-5-ADJCHG: Process 1, Nbr 10.0.0.2 on GigabitEthernet0/1 from EXSTART to DOWN, Neighbor Down: Too many retransmissions","R1's interface is configured in OSPF Area 0 while R2's matching interface is in Area 1, causing an area mismatch that prevents the adjacency from progressing past EXSTART.","Layer 3 (Network)"
+"NET-017","R3's LAN subnet (192.168.50.0/24) is not being advertised into OSPF and is unreachable from other routers.","R3 running OSPF process 1, area 0, with a network statement for the LAN interface.","ospf_wildcard_mask_error","Medium","R3# show running-config | section router ospf
+router ospf 1
+ network 192.168.50.0 0.0.0.255 area 0
+
+R3# show ip interface brief
+Interface              IP-Address
+GigabitEthernet0/2     192.168.50.1
+
+R3# show running-config interface GigabitEthernet0/2
+interface GigabitEthernet0/2
+ ip address 192.168.50.1 255.255.255.192","The OSPF network statement uses wildcard mask 0.0.0.255 (a /24), but the interface is actually configured with a /26 mask (255.255.255.192), so the network statement does not correctly match the interface and it is excluded from OSPF.","Layer 3 (Network)"
+"NET-018","R4 no longer advertises its directly connected LAN prefix to OSPF neighbors after a recent configuration change, though the interface is up.","R4 running OSPF area 0 with multiple LAN and WAN interfaces.","ospf_passive_interface_misapplied","Medium","R4# show running-config | section router ospf
+router ospf 1
+ network 192.168.60.0 0.0.0.255 area 0
+ network 10.0.0.4 0.0.0.3 area 0
+ passive-interface GigabitEthernet0/2
+
+R4# show ip interface brief
+Interface              IP-Address       Status  Protocol
+GigabitEthernet0/2     192.168.60.1     up      up
+GigabitEthernet0/1     10.0.0.5         up      up
+
+R4# show ip ospf interface GigabitEthernet0/2
+GigabitEthernet0/2 is up, line protocol is up
+  No Hellos (Passive interface)","GigabitEthernet0/2 (the LAN interface facing 192.168.60.0/24) was incorrectly marked as 'passive-interface', so while the subnet is still in the routing table, OSPF will no longer form neighbor relationships on that segment -- this is the WAN-facing link that should have been made passive instead.","Layer 3 (Network)"
+"NET-019","Branch router R5 can reach HQ but cannot reach the internet-facing subnet behind R6.","R5 (branch) using static routes to reach R6 (HQ) and R6's DMZ subnet 172.16.99.0/24.","missing_static_route","High","R5# show ip route static
+S    10.0.0.0/30 [1/0] via 10.0.0.1
+
+R5# show ip route
+Gateway of last resort is not set
+
+     10.0.0.0/30 is subnetted, 1 subnets
+S       10.0.0.0 [1/0] via 10.0.0.1
+C       192.168.100.0/24 is directly connected, GigabitEthernet0/0
+
+R5# ping 172.16.99.10
+Success rate is 0 percent (0/5)","R5 has no static route (or default route) covering the 172.16.99.0/24 DMZ subnet behind R6, so packets to that destination are dropped locally with no matching route.","Layer 3 (Network)"
+"NET-020","The backup static route via the secondary ISP link never takes over when the primary link fails, even though both routes are configured.","R6 dual-homed to ISP-A (primary) and ISP-B (backup) with two static default routes.","floating_static_route_ad_error","Medium","R6# show running-config | include ip route
+ip route 0.0.0.0 0.0.0.0 203.0.113.1 1
+ip route 0.0.0.0 0.0.0.0 198.51.100.1 1
+
+R6# show ip route 0.0.0.0
+Routing entry for 0.0.0.0/0, supernet
+  Known via ""static"", distance 1, metric 0, candidate default path
+  Routing Descriptor Blocks:
+  * 203.0.113.1
+    198.51.100.1","Both default static routes were configured with the same administrative distance (1), so the backup ISP-B route is installed as an equal-cost/active path instead of a floating backup, and the router does not correctly fail over when the primary link (203.0.113.1) goes down -- the backup route needs a higher AD (e.g., 5) to float.","Layer 3 (Network)"
+"NET-021","Hosts in the entire 192.168.40.0/24 subnet are blocked from Telnet access to R7, including the one host that should be permitted.","Standard ACL 10 applied inbound on R7's VTY lines intended to permit only 192.168.40.10.","standard_acl_wildcard_mask_error","Medium","R7# show access-lists 10
+Standard IP access list 10
+    10 permit 192.168.40.10, wildcard bits 0.0.0.255
+
+R7# show running-config | section line vty
+line vty 0 4
+ access-class 10 in
+ login local","ACL 10 uses wildcard mask 0.0.0.255 instead of 0.0.0.0 for the single host 192.168.40.10, unintentionally permitting the entire /24 subnet and defeating the intended host-only restriction (and, depending on order, may also mask other intended denies).","Layer 3 / Layer 4"
+"NET-022","HTTPS traffic to the web server is blocked while HTTP traffic passes, even though both should be allowed per policy.","Extended ACL 110 applied outbound on R8's interface facing the DMZ web server (192.168.70.10).","extended_acl_missing_port_entry","Medium","R8# show access-lists 110
+Extended IP access list 110
+    10 permit tcp any host 192.168.70.10 eq www
+    20 permit icmp any host 192.168.70.10
+    30 deny ip any any log
+
+R8# show running-config interface GigabitEthernet0/1
+interface GigabitEthernet0/1
+ ip access-group 110 out","ACL 110 permits TCP port 80 (www) to the web server but has no matching permit statement for TCP port 443 (https), so HTTPS traffic falls through to the implicit/explicit 'deny ip any any' at the end of the list.","Layer 4 (Transport)"
+"NET-023","An ACL intended to restrict outbound internet traffic from the Finance VLAN has no effect at all -- all traffic passes freely.","Extended ACL 120 configured on R9 to restrict Finance VLAN (192.168.80.0/24) outbound internet access.","acl_wrong_direction_applied","Medium","R9# show access-lists 120
+Extended IP access list 120
+    10 deny tcp 192.168.80.0 0.0.0.255 any eq 443
+    20 deny tcp 192.168.80.0 0.0.0.255 any eq 80
+    30 permit ip any any
+
+R9# show running-config interface GigabitEthernet0/0
+interface GigabitEthernet0/0
+ description WAN uplink
+ ip access-group 120 in","ACL 120 is applied with 'ip access-group 120 in' on the WAN-facing interface, which filters traffic entering from the internet rather than traffic leaving the Finance VLAN; the ACL needs to be applied 'out' on the WAN interface (or 'in' on the Finance-facing interface) to match the intended source traffic.","Layer 3 (Network)"
+"NET-024","After adding a new extended ACL to permit a specific application port, all other previously-working traffic through that interface stopped completely.","Extended ACL 130 newly applied inbound on R10's LAN interface.","acl_implicit_deny_missing_permit_any","High","R10# show access-lists 130
+Extended IP access list 130
+    10 permit tcp any any eq 3389
+
+R10# show running-config interface GigabitEthernet0/0
+interface GigabitEthernet0/0
+ ip access-group 130 in
+
+R10# ping 192.168.90.1
+Success rate is 0 percent (0/5)","ACL 130 contains only a single permit statement for TCP port 3389 (RDP); every other protocol and port -- including ICMP and general IP traffic -- falls through to the implicit 'deny ip any any' at the end of the access list, blocking all other traffic.","Layer 3 / Layer 4"
+"NET-025","Internal hosts can ping each other but cannot reach any internet address; NAT translations never appear in the table.","R11 performing PAT for internal subnet 192.168.1.0/24 to a single public IP on Gi0/1.","nat_missing_overload_keyword","High","R11# show running-config | include ip nat|ip route
+interface GigabitEthernet0/0
+ ip nat inside
+interface GigabitEthernet0/1
+ ip nat outside
+ip nat inside source list 1 interface GigabitEthernet0/1
+access-list 1 permit 192.168.1.0 0.0.0.255
+
+R11# show ip nat translations
+(no translations)
+
+R11# ping 8.8.8.8 source 192.168.1.10
+Success rate is 0 percent (0/5)","The 'ip nat inside source list 1 interface GigabitEthernet0/1' statement is missing the 'overload' keyword, so only one internal host can be translated at a time via one-to-one NAT rather than PAT, and with no static/dynamic pool entries available, translations are never established for multiple simultaneous hosts.","Layer 3 (Network)"
+"NET-026","NAT is configured on R12 but absolutely no traffic is being translated, even for a single test host.","R12 with NAT configured; interfaces Gi0/0 (LAN) and Gi0/1 (WAN).","nat_wrong_inside_outside_designation","High","R12# show running-config | section interface Gig
+interface GigabitEthernet0/0
+ ip address 192.168.2.1 255.255.255.0
+ ip nat outside
+interface GigabitEthernet0/1
+ ip address 203.0.113.5 255.255.255.252
+ ip nat inside
+
+R12# show ip nat statistics
+Total active translations: 0
+Outside interfaces:
+  GigabitEthernet0/1
+Inside interfaces:
+  GigabitEthernet0/0","The 'ip nat inside' and 'ip nat outside' designations are reversed -- Gi0/0 (the internal LAN) is marked 'outside' and Gi0/1 (the WAN uplink) is marked 'inside' -- so NAT never triggers translation for LAN-to-WAN traffic.","Layer 3 (Network)"
+"NET-027","Only a subset of internal hosts can reach the internet via NAT; hosts in a newly added subnet get no translation.","R13 with PAT overload; ACL matching internal subnets for NAT eligibility.","nat_acl_subnet_not_matched","Medium","R13# show running-config | include access-list 1|ip nat inside source
+access-list 1 permit 192.168.1.0 0.0.0.255
+ip nat inside source list 1 interface GigabitEthernet0/1 overload
+
+R13# show ip interface brief
+Interface              IP-Address
+GigabitEthernet0/2     192.168.2.1
+
+R13# show ip nat translations
+Pro Inside global      Inside local       Outside local      Outside global
+tcp 203.0.113.10:1024  192.168.1.15:1024  93.184.216.34:80   93.184.216.34:80","NAT access-list 1 only matches the 192.168.1.0/24 subnet; the newly added 192.168.2.0/24 subnet on Gi0/2 is not included in the ACL, so hosts on that subnet are never selected for PAT translation.","Layer 3 (Network)"
+"NET-028","Wireless clients associate with the Corporate SSID successfully but never receive an IP address in the expected corporate VLAN.","WLC/AP with Corporate SSID mapped to VLAN 10; trunk to switch carrying VLAN 10.","wireless_ssid_vlan_mismatch","Medium","WLC# show wlan summary
+WLAN ID  WLAN Profile Name / SSID     Status   Interface Name
+1        Corporate / Corp-WiFi        Enabled  vlan15
+
+WLC# show interface summary
+Interface Name    VLAN Id   IP Address
+vlan10             10        192.168.10.5
+vlan15             15        192.168.15.5
+
+AP1# show controllers dot11Radio 0 | include VLAN
+Associated VLAN: 15","The Corporate SSID's WLAN interface is bound to VLAN 15 instead of the intended VLAN 10, so wireless clients are placed on the wrong subnet and receive addressing meant for a different VLAN (or none at all if VLAN 15 has no DHCP scope).","Layer 2 / Layer 3"
+"NET-029","Guest wireless users can access internal file servers and printers on the corporate LAN, violating the intended guest isolation policy.","Guest SSID mapped to VLAN 50; expected to be isolated from corporate VLANs 10/20 via ACL on the core switch.","guest_isolation_acl_missing","High","SW-Core# show running-config interface Vlan50
+interface Vlan50
+ ip address 192.168.50.1 255.255.255.0
+
+SW-Core# show access-lists
+(no access-lists configured)
+
+Guest-PC> ping 192.168.10.20
+Reply from 192.168.10.20: bytes=32 time=2ms TTL=128","No access control list restricting inter-VLAN traffic from VLAN 50 (Guest) to internal VLANs (10, 20) has been applied to the Vlan50 SVI, so guest traffic is freely routed to corporate resources.","Layer 3 (Network)"
+"NET-030","Wireless clients on the Guest SSID authenticate and associate but never receive a DHCP-assigned IP address.","Guest SSID mapped to VLAN 50; DHCP pool for VLAN 50 configured on the wrong interface/VLAN.","dhcp_pool_bound_wrong_vlan","Medium","R-Core# show running-config | section dhcp pool GUEST
+ip dhcp pool GUEST
+ network 192.168.60.0 255.255.255.0
+ default-router 192.168.60.1
+
+R-Core# show running-config interface Vlan50
+interface Vlan50
+ ip address 192.168.50.1 255.255.255.0
+
+Guest-PC> ipconfig
+IP Address......................: 169.254.12.4 (APIPA)","The DHCP pool named GUEST is scoped for network 192.168.60.0/24, but the actual Guest VLAN (50) SVI uses 192.168.50.0/24, so no matching pool exists for VLAN 50 clients and they self-assign an APIPA address.","Layer 7 (Application) / Layer 3"

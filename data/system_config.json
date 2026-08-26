@@ -1,0 +1,11 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "max_tokens": 1000,
+  "temperature": 0.0,
+  "confidence_threshold_for_auto_flag": "Low",
+  "require_human_approval": true,
+  "audit_log_path": "docs/model_audit_log.md",
+  "audit_trail_json_path": "docs/audit_trail.json",
+  "dashboard_title": "NetSage AI — Automated Network Diagnostic Platform",
+  "app_version": "1.0.0"
+}
